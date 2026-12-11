@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evaluación de puesto administrativo</title>
+<meta name="claude:search" content="Herramienta de evaluación ergonómica de puestos de trabajo administrativos con pantalla. Se toman fotos lateral y frontal del trabajador, un modelo de pose calcula ángulos de cuello, tronco, codo y rodilla, y se completa el método ROSA junto a una lista de verificación de condiciones del puesto. Genera conclusiones, recomendaciones priorizadas, un informe PDF y un consolidado CSV.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Spectral:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: técnico, sobrio, de terreno — instrumento de auditor.
+   IDEA: ficha de evaluación de puesto impresa, con el registro fotográfico como lámina principal.
+   PICTURE: la foto del trabajador con el esqueleto y los ángulos medidos sobre ella.
+   COLOUR and TYPE: blanco, tinta #14110f, ultramar #1d2bd8; Spectral títulos, Inter texto.
+   LAYOUT: barra de puntaje fija arriba, una columna de trabajo, captura a dos paneles. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mut:light-dark(#5d5a66,#a3a2b4);--line:light-dark(#dcdbe3,#2a2c40);--soft:light-dark(#f3f3f8,#161829);--acc:light-dark(#1d2bd8,#8d97ff);--ok:light-dark(#1f7a3d,#5fd08a);--warn:light-dark(#a35a00,#f0b25a);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.08;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(28px,4.5vw,44px)}h2{font-size:clamp(22px,3vw,30px)}h3{font-size:17px;margin:0 0 .3em}
+.band{padding:clamp(22px,3.5vw,48px) max(4vw,16px);max-width:1240px;margin:0 auto}
+.mut{color:var(--mut);font-size:14px}
+input,select,textarea,button{font:inherit;font-size:16px;color:inherit}
+input[type=text],input[type=number],input[type=date],select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+textarea{min-height:120px;resize:vertical}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button,.btn{min-height:44px;padding:8px 16px;border-radius:6px;border:1px solid var(--acc);background:var(--acc);color:#fff;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+button.sec,.btn.sec{background:transparent;color:var(--acc)}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.top .in{max-width:1240px;margin:0 auto;padding:8px max(4vw,16px);display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.01em;margin-inline-end:auto}
+.brand small{display:block;font-weight:400;color:var(--mut);font-size:13px}
+.pill{display:flex;align-items:baseline;gap:6px;padding:4px 10px;border-radius:6px;background:var(--soft);font-size:14px;white-space:nowrap}
+.pill b{font-size:20px}
+.final{color:#fff;background:var(--mut)}
+.lv1{background:var(--ok)}.lv2{background:#5b7f1d}.lv5{background:var(--warn)}.lv6{background:var(--bad)}.lv9{background:#6d0f0a}
+</style>
+<header class="top"><div class="in">
+  <div class="brand">Sinergics · Evaluación de puesto PVD<small>Puesto administrativo con pantalla de visualización de datos</small></div>
+  <span class="pill">Silla <b id="sA">–</b></span>
+  <span class="pill">Pantalla/teléfono <b id="sB">–</b></span>
+  <span class="pill">Mouse/teclado <b id="sC">–</b></span>
+  <span class="pill final" id="sFbox">ROSA <b id="sF">–</b> <span id="sL"></span></span>
+</div></header>
+
+<form id="f" autocomplete="off">
+
+<style>
+.cap{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}
+.shot{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--soft);display:flex;flex-direction:column}
+.shot .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;flex-wrap:wrap}
+.stage{position:relative;aspect-ratio:4/3;background:light-dark(#e9e9f1,#12131f);display:grid;place-items:center;cursor:crosshair}
+.stage canvas{width:100%;height:100%;object-fit:contain;display:block}
+.stage .empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:20px;color:var(--mut);font-size:15px;pointer-events:none}
+.ang{padding:10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px 14px;font-size:14px}
+.ang div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted var(--line);padding:3px 0}
+.ang b{white-space:nowrap}
+.status{font-size:14px;color:var(--mut);min-height:22px;margin-top:8px}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.tip{font-size:14px;color:var(--mut);padding:0 12px 12px}
+@media(max-width:760px){.cap{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="captura">
+  <h1>Registro postural del puesto</h1>
+  <p class="mut" style="max-width:70ch">Tome una foto lateral (lado del mouse, cuerpo completo, cámara a la altura del asiento y perpendicular al trabajador) y una frontal. El modelo estima los ángulos; el evaluador confirma cada criterio en terreno. Las imágenes se procesan en este dispositivo y no se envían a ningún servidor.</p>
+  <div class="cap">
+    <div class="shot">
+      <div class="hd"><h3>Vista lateral</h3>
+        <span style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="sec live" data-w="lat" hidden>Video en vivo</button>
+          <label class="btn file">Tomar o subir foto<input type="file" accept="image/*" capture="environment" id="inLat"></label>
+          <button type="button" class="sec" id="btnScr" disabled>Marcar pantalla</button>
+        </span></div>
+      <div class="stage" id="stLat"><canvas id="cvLat" width="800" height="600"></canvas><div class="empty" id="emLat">Sin foto lateral</div></div>
+      <div class="ang" id="anLat"></div>
+      <div class="tip" id="tipLat">Marcar pantalla: toque el borde superior y luego el borde inferior del monitor sobre la foto.</div>
+    </div>
+    <div class="shot">
+      <div class="hd"><h3>Vista frontal</h3>
+        <span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="sec live" data-w="fro" hidden>Video en vivo</button>
+        <label class="btn file">Tomar o subir foto<input type="file" accept="image/*" capture="environment" id="inFro"></label></span></div>
+      <div class="stage" id="stFro"><canvas id="cvFro" width="800" height="600"></canvas><div class="empty" id="emFro">Sin foto frontal</div></div>
+      <div class="ang" id="anFro"></div>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+</section>
+
+<style>
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px 16px}
+label.f span{display:block;font-size:14px;font-weight:500;margin-bottom:4px}
+</style>
+<section class="band" id="datos" style="border-top:1px solid var(--line)">
+  <h2>Antecedentes de la evaluación</h2>
+  <div class="grid">
+    <label class="f"><span>Empresa</span><input type="text" name="empresa"></label>
+    <label class="f"><span>Centro de trabajo</span><input type="text" name="centro"></label>
+    <label class="f"><span>Área / unidad</span><input type="text" name="area"></label>
+    <label class="f"><span>Puesto de trabajo</span><input type="text" name="puesto"></label>
+    <label class="f"><span>Trabajador(a)</span><input type="text" name="trabajador"></label>
+    <label class="f"><span>RUT (opcional)</span><input type="text" name="rut"></label>
+    <label class="f"><span>Evaluador</span><input type="text" name="evaluador" value="Gonzalo – Sinergics Limitada"></label>
+    <label class="f"><span>Fecha</span><input type="date" name="fecha" id="fecha"></label>
+    <label class="f"><span>Horas diarias frente a pantalla</span><input type="number" name="horas" min="0" max="14" step="0.5"></label>
+    <label class="f"><span>Consentimiento para registro fotográfico</span><select name="consent"><option value="">Seleccionar</option><option>Otorgado</option><option>No otorgado (sin fotos)</option></select></label>
+  </div>
+</section>
+
+<style>
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:26px 0 8px;padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.sec-h h3{font-size:19px;margin:0}
+.item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:10px 22px;padding:14px 0;border-bottom:1px solid var(--line)}
+.item h4{margin:0 0 4px;font-size:16px}
+.opts label,.adds label{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer;font-size:15px}
+.opts input,.adds input{width:20px;height:20px;flex:none;margin-top:2px;accent-color:var(--acc)}
+.adds{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
+.sc{font-variant-numeric:tabular-nums;font-weight:700;color:var(--acc)}
+.sug{margin-top:6px;font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sug:empty{display:none}
+.sug span{background:light-dark(#e8eaff,#1d2147);padding:4px 8px;border-radius:4px}
+.sug button{min-height:34px;padding:4px 10px;font-size:14px}
+.dur{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}
+.dur select{width:auto;max-width:100%}
+@media(max-width:700px){.item{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="rosa" style="border-top:1px solid var(--line)">
+  <h2>Método ROSA</h2>
+  <p class="mut" style="max-width:70ch">Rapid Office Strain Assessment. Seleccione la condición observada y marque los factores adicionales. Las sugerencias de la cámara son referenciales; aplíquelas solo si coinciden con lo observado.</p>
+  <div id="rosaBox"></div>
+</section>
+
+<section class="band" id="cond" style="border-top:1px solid var(--line)">
+  <h2>Condiciones del puesto y gestión preventiva</h2>
+  <div class="grid" style="margin-bottom:10px">
+    <label class="f"><span>Iluminancia medida en plano de trabajo (lux)</span><input type="number" name="luxMed" min="0"></label>
+    <label class="f"><span>Valor de referencia aplicable (lux)</span><input type="number" name="luxRef" value="500" min="0"></label>
+    <label class="f"><span>Temperatura del recinto (°C)</span><input type="number" name="temp" step="0.5"></label>
+  </div>
+  <p class="mut">Ingrese el valor medido con luxómetro calibrado; la cámara no es un instrumento válido para iluminancia. Verifique el valor de referencia según el criterio aplicable al recinto (DS 594 y guía ISP para puestos con PVD).</p>
+  <div id="envBox"></div>
+  <label class="f" style="display:block;margin-top:16px"><span>Observaciones del evaluador</span><textarea name="obs"></textarea></label>
+</section>
+
+<style>
+.res{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+@media(max-width:800px){.res{grid-template-columns:minmax(0,1fr)}}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mut);font-weight:600}
+.pr{font-weight:700;white-space:nowrap}.pA{color:var(--bad)}.pM{color:var(--warn)}.pB{color:var(--ok)}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.msg{font-size:14px;margin-top:8px;min-height:20px}
+</style>
+<section class="band" id="resultado" style="border-top:1px solid var(--line)">
+  <h2>Conclusiones y recomendaciones</h2>
+  <div class="res">
+    <label class="f"><span>Conclusión</span><textarea name="concl" id="concl" style="min-height:220px"></textarea></label>
+    <div><span style="font-size:14px;font-weight:500">Recomendaciones priorizadas</span>
+      <table class="stack" id="recT"><thead><tr><th>Prioridad</th><th>Hallazgo</th><th>Recomendación</th></tr></thead><tbody></tbody></table></div>
+  </div>
+  <div class="acts">
+    <button type="button" class="sec" id="btnGen">Regenerar conclusiones</button>
+    <button type="button" id="btnPdf">Descargar informe PDF</button>
+    <button type="button" class="sec" id="btnSave">Guardar en listado</button>
+    <button type="button" class="sec" id="btnNew">Nueva evaluación</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</section>
+</form>
+
+<section class="band" id="listado" style="border-top:1px solid var(--line)">
+  <h2>Evaluaciones guardadas</h2>
+  <p class="mut">Se guardan en este navegador (sin fotos). Exporte el consolidado para su registro.</p>
+  <table class="stack" id="lstT"><thead><tr><th>Fecha</th><th>Empresa</th><th>Puesto</th><th>Trabajador</th><th>ROSA</th><th>Nivel</th><th></th></tr></thead><tbody></tbody></table>
+  <div class="acts"><button type="button" class="sec" id="btnCsv">Descargar consolidado CSV</button></div>
+  <p class="mut" style="margin-top:22px;max-width:75ch">Referencias: método ROSA (Sonne, Villalta y Andrews, 2012); Ley 16.744 y DS 44/2024 (gestión preventiva e información de riesgos); DS 594 (condiciones sanitarias y ambientales); Norma Técnica TMERT-EESS (MINSAL); guías ISP para evaluación de riesgos y para iluminación en puestos con PVD. Niveles de actuación ROSA: 1 inapreciable, 2–4 mejorable, 5 alto, 6–8 muy alto, 9–10 extremo. Las mediciones angulares por fotografía son estimaciones 2D de apoyo al juicio del evaluador.</p>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), F=$('#f');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+
+/* ---------- ROSA ---------- */
+const DUR=[[-1,'Menos de 1 h/día o menos de 30 min continuos'],[0,'Entre 1 y 4 h/día o 30 min a 1 h continuos'],[1,'Más de 4 h/día o más de 1 h continua']];
+const SECS=[
+ {k:'A',t:'Sección A · Silla',dur:'durA',items:[
+  {id:'seatH',t:'Altura del asiento',o:[[1,'Rodillas a ~90° con pies apoyados'],[2,'Asiento bajo: rodillas por sobre la cadera'],[2,'Asiento alto: rodillas bajo la cadera'],[3,'Pies sin contacto con el piso']],a:['Altura no regulable','Espacio insuficiente bajo la superficie de trabajo']},
+  {id:'seatD',t:'Profundidad del asiento',o:[[1,'Aprox. 3 dedos (≈8 cm) entre borde del asiento y rodilla'],[2,'Asiento muy largo (menos de 8 cm)'],[2,'Asiento muy corto (más de 8 cm)']],a:['Profundidad no regulable']},
+  {id:'arm',t:'Apoyabrazos',o:[[1,'Codos apoyados en línea con hombros, hombros relajados'],[2,'Apoyabrazos altos: hombros elevados'],[2,'Apoyabrazos bajos o ausentes: codos sin apoyo']],a:['Superficie dura o dañada','Apoyabrazos demasiado separados','Apoyabrazos no regulables']},
+  {id:'back',t:'Respaldo',o:[[1,'Apoyo lumbar adecuado, respaldo entre 95° y 110°'],[2,'Sin apoyo lumbar o apoyo mal posicionado'],[2,'Respaldo muy reclinado (>110°) o muy vertical (<95°)'],[2,'Sin respaldo o el trabajador no se apoya']],a:['Superficie de trabajo alta: hombros elevados','Respaldo no regulable']}]},
+ {k:'B',t:'Sección B · Pantalla y teléfono',items:[
+  {id:'mon',dur:'durMon',t:'Pantalla',o:[[1,'A distancia de brazo (40–75 cm), borde superior a la altura de los ojos'],[2,'Pantalla baja: más de 30° bajo la línea de visión'],[3,'Pantalla alta: obliga a extender el cuello']],a:['Pantalla a más de 75 cm','Cuello girado más de 30°','Reflejos en la pantalla','Documentos sin atril (si corresponde)']},
+  {id:'tel',dur:'durTel',t:'Teléfono',o:[[0,'No utiliza teléfono en el puesto'],[1,'Manos libres o una mano con cuello neutro, a 30 cm o menos'],[2,'Teléfono a más de 30 cm']],a:['Sostiene el teléfono entre cuello y hombro (+2)','Sin opción de manos libres'],aw:[2,1]}]},
+ {k:'C',t:'Sección C · Mouse y teclado',items:[
+  {id:'mou',dur:'durMou',t:'Mouse',o:[[1,'Mouse en línea con el hombro'],[2,'Mouse alejado o fuera de la línea del hombro']],a:['Agarre en pinza o mouse pequeño','Mouse y teclado en distinta superficie o altura (+2)','Apoyamuñeca duro o puntos de presión'],aw:[1,2,1]},
+  {id:'kb',dur:'durKb',t:'Teclado',o:[[1,'Muñecas rectas, hombros relajados'],[2,'Muñecas en extensión mayor a 15°']],a:['Desviación lateral de muñecas','Teclado alto: hombros elevados','Alcance a objetos por sobre la cabeza','Plataforma no regulable']}]}
+];
+const ITEMS=SECS.flatMap(s=>s.items);
+const durSel=(n)=>`<label class="dur">Duración de uso <select name="${n}">${DUR.map(([v,t])=>`<option value="${v}"${v===1?' selected':''}>${t}</option>`).join('')}</select></label>`;
+$('#rosaBox').innerHTML=SECS.map(s=>`<div class="sec-h"><h3>${s.t}</h3>${s.dur?durSel(s.dur):''}</div>`+s.items.map(it=>`
+ <div class="item"><div><h4>${it.t} · <span class="sc" id="sc_${it.id}">–</span></h4>${it.dur?durSel(it.dur):''}<div class="sug" id="sug_${it.id}"></div></div>
+ <div><div class="opts">${it.o.map(([v,t],i)=>`<label><input type="radio" name="r_${it.id}" value="${i}"${i===(it.id==='tel'?1:0)?' checked':''}><span>${t} <span class="mut">(${v})</span></span></label>`).join('')}</div>
+ <div class="adds">${it.a.map((t,i)=>`<label><input type="checkbox" name="a_${it.id}_${i}"><span>${t}${(it.aw&&it.aw[i]>1)?'':' <span class="mut">(+1)</span>'}</span></label>`).join('')}</div></div></div>`).join('')).join('');
+
+const TA=[[2,2,3,4,5,6,7,8],[2,2,3,4,5,6,7,8],[3,3,3,4,5,6,7,8],[4,4,4,4,5,6,7,8],[5,5,5,5,6,7,8,9],[6,6,6,7,7,8,8,9],[7,7,7,8,8,9,9,9]];
+const TB=[[1,1,1,2,3,4,5,6],[1,1,2,2,3,4,5,6],[1,2,2,3,3,4,6,7],[2,2,3,3,4,5,6,8],[3,3,4,4,5,6,7,8],[4,4,5,5,6,7,8,9],[5,5,6,7,8,8,9,9]];
+const TC=[[1,1,1,2,3,4,5,6],[1,1,2,3,4,5,6,7],[1,2,2,3,4,5,6,7],[2,3,3,3,5,6,7,8],[3,4,4,5,5,6,7,8],[4,5,5,6,6,7,8,9],[5,6,6,7,7,8,8,9],[6,7,7,8,8,9,9,9]];
+const LV=[[1,1,'Inapreciable','lv1','No se requiere intervenir; mantener las condiciones actuales'],[2,4,'Mejorable','lv2','El puesto es mejorable; se recomienda implementar ajustes y verificarlos en el seguimiento'],[5,5,'Alto','lv5','Se requiere intervenir el puesto'],[6,8,'Muy alto','lv6','Se requiere intervenir el puesto a la brevedad'],[9,10,'Extremo','lv9','Se requiere intervención inmediata']];
+const level=n=>LV.find(l=>n>=l[0]&&n<=l[1]);
+
+function itemScore(it){
+  const r=+(F.elements['r_'+it.id]?.value??0);let s=it.o[r][0];
+  it.a.forEach((_,i)=>{if(F.elements[`a_${it.id}_${i}`].checked)s+=(it.aw?it.aw[i]:1)});
+  return s;
+}
+const dv=n=>+F.elements[n].value;
+function rosa(){
+  const s={};ITEMS.forEach(it=>{s[it.id]=itemScore(it);$('#sc_'+it.id).textContent=s[it.id]});
+  const A=TA[clamp(s.seatH+s.seatD,2,8)-2][clamp(s.arm+s.back,2,9)-2];
+  const chair=clamp(A+dv('durA'),1,10);
+  const mon=clamp(s.mon+dv('durMon'),0,7);
+  const tel=s.tel===0?0:clamp(s.tel+dv('durTel'),0,6);
+  const B=TB[tel][mon];
+  const C=TC[clamp(s.mou+dv('durMou'),0,7)][clamp(s.kb+dv('durKb'),0,7)];
+  const D=Math.max(B,C), fin=Math.max(chair,D);
+  return {s,chair,B,C,D,fin,lv:level(fin)};
+}
+function paint(){
+  const r=rosa();$('#sA').textContent=r.chair;$('#sB').textContent=r.B;$('#sC').textContent=r.C;$('#sF').textContent=r.fin;
+  $('#sL').textContent=r.lv[2];$('#sFbox').className='pill final '+r.lv[3];
+  return r;
+}
+
+/* ---------- Condiciones ---------- */
+const ENV=[
+ ['ref','Pantalla sin reflejos ni deslumbramientos','Existen reflejos o deslumbramientos en la pantalla','Reubicar la pantalla en posición perpendicular a ventanas y fuera del eje de luminarias; incorporar cortinas o persianas regulables.','M'],
+ ['esp','Espacio libre suficiente bajo la superficie de trabajo y para cambios de postura','El espacio bajo la superficie de trabajo y para cambios de postura es insuficiente','Despejar el área bajo la superficie de trabajo (CPU, cajas, cajoneras) y redistribuir el mobiliario.','M'],
+ ['cab','Cables y elementos ordenados, sin riesgo de tropiezo','Se observan cables o elementos en zonas de tránsito','Canalizar y fijar cables y mantener despejadas las vías de circulación.','M'],
+ ['ter','Confort térmico percibido adecuado','El trabajador refiere disconfort térmico','Verificar condiciones termohigrométricas del recinto y regular la climatización.','B'],
+ ['rui','Ruido compatible con tareas de concentración','El ruido ambiental interfiere con tareas de concentración','Identificar fuentes de ruido y evaluar medidas de control (reubicación, separadores, normas de uso de espacios).','B'],
+ ['pau','Pausas activas o alternancia de tareas implementadas','No se evidencian pausas activas ni alternancia de tareas','Formalizar un programa de pausas activas y alternancia de tareas, con registro de ejecución.','M'],
+ ['inf','Trabajador informado de los riesgos del puesto','No se evidencia registro de información de los riesgos del puesto al trabajador','Informar los riesgos del puesto, sus medidas preventivas y métodos de trabajo correctos, dejando registro firmado.','A'],
+ ['cap','Trabajador capacitado en ajuste del puesto y postura','No se evidencia capacitación en ajuste del puesto y postura de trabajo','Capacitar en regulación de silla, pantalla y periféricos, con verificación práctica en el propio puesto.','M'],
+ ['tme','Sin indicios de factores de riesgo de extremidades superiores (TMERT)','Se identifican indicios de factores de riesgo de extremidades superiores','Aplicar la lista de chequeo de la Norma Técnica TMERT-EESS y, según su resultado, la evaluación específica que corresponda.','A'],
+ ['mol','Trabajador no refiere molestias musculoesqueléticas','El trabajador refiere molestias musculoesqueléticas asociadas a la tarea','Registrar las molestias, verificar los ajustes implementados en un plazo breve y derivar al organismo administrador si persisten.','A']];
+$('#envBox').innerHTML=`<table class="stack"><thead><tr><th>Condición</th><th>Cumple</th><th>No cumple</th><th>N/A</th></tr></thead><tbody>${ENV.map(e=>`<tr><td>${e[1]}</td>${['si','no','na'].map(v=>`<td><label style="display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer"><input type="radio" name="e_${e[0]}" value="${v}" style="width:20px;height:20px;accent-color:var(--acc)"${v==='si'?' checked':''}></label></td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
+/* ---------- Recomendaciones ---------- */
+const RT={
+ seatH:{o:[null,['La altura del asiento es baja: rodillas por sobre la cadera','Elevar el asiento hasta lograr muslos aproximadamente horizontales y rodillas cercanas a 90°.'],['La altura del asiento es alta: rodillas bajo la cadera','Bajar el asiento hasta que los pies queden apoyados; si la superficie de trabajo lo impide, proveer reposapiés.'],['No se evidencia apoyo de los pies en el piso','Proveer reposapiés regulable y ajustar la altura del asiento.']],a:[['La silla no permite regular la altura','Reemplazar la silla por un modelo con regulación de altura, profundidad, respaldo y apoyabrazos.'],['El espacio para las piernas bajo la superficie de trabajo es insuficiente','Despejar el espacio bajo la superficie de trabajo para permitir la aproximación del trabajador.']]},
+ seatD:{o:[null,['El asiento es largo respecto del muslo, con presión en la zona poplítea','Ajustar la profundidad del asiento para dejar ≈8 cm entre el borde y la rodilla o incorporar soporte lumbar que adelante el apoyo.'],['El asiento es corto respecto del muslo, con apoyo insuficiente','Ajustar la profundidad del asiento o evaluar una silla con asiento acorde a la antropometría del usuario.']],a:[['La profundidad del asiento no es regulable','Considerar, en la renovación del mobiliario, sillas con asiento regulable en profundidad.']]},
+ arm:{o:[null,['Los apoyabrazos mantienen los hombros elevados','Bajar los apoyabrazos a la altura del codo con hombros relajados, o retirarlos si interfieren con la aproximación a la mesa.'],['Los codos no cuentan con apoyo adecuado','Ajustar los apoyabrazos a la altura del codo o habilitar apoyo del antebrazo sobre la superficie de trabajo.']],a:[['La superficie de los apoyabrazos es dura o se encuentra dañada','Reparar o reemplazar los apoyabrazos por superficies acolchadas.'],['Los apoyabrazos se encuentran demasiado separados del cuerpo','Ajustar el ancho de los apoyabrazos para evitar la abducción de hombros.'],['Los apoyabrazos no son regulables','Considerar sillas con apoyabrazos regulables en altura en la renovación del mobiliario.']]},
+ back:{o:[null,['No se evidencia apoyo lumbar adecuado','Ajustar la altura del respaldo a la zona lumbar o incorporar un soporte lumbar.'],['La inclinación del respaldo se encuentra fuera del rango recomendado','Regular la inclinación del respaldo entre 95° y 110°.'],['El trabajador no utiliza el respaldo durante la tarea','Ajustar silla, distancia a la pantalla y periféricos para que el trabajador apoye la espalda; reforzar en capacitación.']],a:[['La superficie de trabajo es alta respecto del codo, con hombros elevados','Elevar el asiento complementando con reposapiés, o bajar la superficie de trabajo.'],['El respaldo no es regulable','Considerar sillas con respaldo regulable en la renovación del mobiliario.']]},
+ mon:{o:[null,['La pantalla se encuentra baja, con flexión de cuello','Elevar la pantalla mediante soporte o elevador hasta que el borde superior quede a la altura de los ojos.'],['La pantalla se encuentra alta, con extensión de cuello','Bajar la pantalla hasta que el borde superior quede a la altura de los ojos o levemente por debajo.']],a:[['La pantalla se ubica a más de 75 cm del usuario','Acercar la pantalla a distancia de brazo (40–75 cm).'],['La pantalla obliga a girar el cuello más de 30°','Ubicar la pantalla frente al usuario, alineada con el teclado.'],['Se observan reflejos en la pantalla','Reorientar la pantalla y controlar las fuentes de luz que generan reflejos.'],['No se dispone de atril para documentos','Proveer atril ubicado junto a la pantalla y a su misma altura.']]},
+ tel:{o:[null,null,['El teléfono se ubica fuera del alcance cercano','Ubicar el teléfono a 30 cm o menos del usuario.']],a:[['El trabajador sostiene el teléfono entre cuello y hombro','Proveer auricular o sistema manos libres y capacitar en su uso.'],['No se dispone de sistema manos libres','Proveer auricular o sistema manos libres.']]},
+ mou:{o:[null,['El mouse se ubica alejado o fuera de la línea del hombro','Ubicar el mouse junto al teclado, en línea con el hombro y al mismo nivel.']],a:[['El mouse genera agarre en pinza por su tamaño','Proveer mouse de tamaño adecuado a la mano del usuario.'],['Mouse y teclado se encuentran en distinta superficie o altura','Ubicar mouse y teclado en la misma superficie y altura.'],['Existen puntos de presión en la muñeca durante el uso del mouse','Retirar apoyos duros o proveer apoyamuñeca blando.']]},
+ kb:{o:[null,['Se observa extensión de muñecas mayor a 15° al usar el teclado','Plegar las patas del teclado y ajustar la altura relativa para mantener muñecas en posición neutra.']],a:[['Se observa desviación lateral de muñecas al usar el teclado','Centrar el teclado respecto del usuario; evaluar teclado compacto si el mouse queda alejado.'],['El teclado se encuentra alto, con hombros elevados','Ajustar la altura del asiento o de la superficie para que el teclado quede a la altura del codo.'],['Existen elementos de uso frecuente por sobre la altura de la cabeza','Reubicar los elementos de uso frecuente dentro del área de alcance cómodo.'],['La plataforma del teclado no es regulable','Considerar superficie o bandeja regulable si no se logra la altura adecuada.']]}
+};
+const PR={A:'Alta',M:'Media',B:'Baja'};
+function recs(r){
+  const out=[], hi=r.fin>=5;
+  ITEMS.forEach(it=>{const t=RT[it.id];const ri=+F.elements['r_'+it.id].value;
+    if(t.o[ri])out.push([hi&&it.o[ri][0]>=2?'A':'M',...t.o[ri]]);
+    it.a.forEach((_,i)=>{if(F.elements[`a_${it.id}_${i}`].checked&&t.a[i])out.push([hi?'M':'B',...t.a[i]])});});
+  if([ 'durA','durMon','durMou','durKb'].some(n=>dv(n)===1))out.push([hi?'A':'M','El uso de pantalla supera 4 h diarias o 1 h continua','Programar pausas activas y alternancia de tareas que interrumpan los períodos prolongados frente a la pantalla.']);
+  const lm=+F.elements.luxMed.value, lr=+F.elements.luxRef.value;
+  if(F.elements.luxMed.value!==''&&lr&&lm<lr)out.push(['A',`La iluminancia medida (${lm} lux) es inferior al valor de referencia (${lr} lux)`,'Mejorar la iluminación del plano de trabajo (luminarias, iluminación localizada) y verificar con nueva medición.']);
+  ENV.forEach(e=>{if(F.elements['e_'+e[0]].value==='no')out.push([e[4],e[2],e[3]])});
+  const o={A:0,M:1,B:2};return out.sort((a,b)=>o[a[0]]-o[b[0]]);
+}
+function conclusion(r,rc){
+  const d=Object.fromEntries(new FormData(F));
+  const secs=[['silla',r.chair],['pantalla y teléfono',r.B],['mouse y teclado',r.C]].sort((a,b)=>b[1]-a[1]);
+  const lv=r.lv;
+  let t=`De la evaluación del puesto ${d.puesto||'[puesto]'}${d.area?` (${d.area})`:''}${d.empresa?`, ${d.empresa}`:''}, mediante método ROSA y verificación de condiciones del puesto con pantalla de visualización de datos, se obtiene un puntaje final de ${r.fin}, correspondiente a un nivel de actuación ${lv[2].toLowerCase()}. ${lv[4]}.`;
+  t+=` La mayor contribución al puntaje proviene de ${secs[0][0]} (${secs[0][1]})${secs[1][1]>=5?` y de ${secs[1][0]} (${secs[1][1]})`:''}.`;
+  const nA=rc.filter(x=>x[0]==='A').length;
+  t+=rc.length?` Se identifican ${rc.length} desviaciones, de las cuales ${nA} se clasifican con prioridad alta.`:' No se identifican desviaciones respecto de los criterios evaluados.';
+  if(photo.lat.ok)t+=' Las mediciones angulares obtenidas del registro fotográfico tienen carácter referencial y fueron contrastadas por el evaluador en terreno.';
+  t+=' Se recomienda verificar la eficacia de las medidas implementadas mediante reevaluación del puesto.';
+  return t;
+}
+function render(regen){
+  const r=paint(), rc=recs(r);
+  $('#recT tbody').innerHTML=rc.length?rc.map(x=>`<tr><td class="pr p${x[0]}">${PR[x[0]]}</td><td>${esc(x[1])}</td><td>${esc(x[2])}</td></tr>`).join(''):'<tr><td colspan="3" class="mut">Sin desviaciones registradas.</td></tr>';
+  if(regen||!$('#concl').dataset.edited)$('#concl').value=conclusion(r,rc);
+  return {r,rc};
+}
+$('#concl').addEventListener('input',()=>{$('#concl').dataset.edited='1'});
+$('#btnGen').onclick=()=>{delete $('#concl').dataset.edited;render(true);save()};
+
+/* ---------- Pose ---------- */
+const photo={lat:{ok:false,img:null,lm:null,ang:{},scr:[]},fro:{ok:false,img:null,lm:null,ang:{}}};
+let pose=null, poseReady=null, pending=null, marking=0;
+const st=t=>$('#status').textContent=t;
+function initPose(){
+  if(poseReady)return poseReady;
+  if(!window.Pose){st('No fue posible cargar el modelo de pose; complete la evaluación en forma manual.');return Promise.reject()}
+  st('Cargando modelo de pose (solo la primera vez)…');
+  pose=new Pose({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/'+f});
+  pose.setOptions({modelComplexity:1,smoothLandmarks:false,enableSegmentation:false,minDetectionConfidence:.4});
+  pose.onResults(res=>{if(pending){pending(res);pending=null}});
+  poseReady=pose.initialize();return poseReady;
+}
+function loadImg(file){return new Promise((ok,ko)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>ok(im);im.onerror=ko;im.src=u})}
+async function handle(which,file){
+  if(!file)return;
+  const P=photo[which];
+  const im=await loadImg(file);
+  const k=Math.min(1,1280/Math.max(im.width,im.height));
+  const c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+  c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+  P.img=c;P.lm=null;P.ok=false;P.ang={};if(which==='lat')P.scr=[];
+  $(which==='lat'?'#emLat':'#emFro').style.display='none';
+  draw(which);
+  try{await initPose();st('Analizando postura…');
+    const res=await new Promise(ok=>{pending=ok;pose.send({image:c})});
+    if(!res.poseLandmarks){st('No se detectó a la persona. Repita la foto con el cuerpo completo visible.');return}
+    P.lm=res.poseLandmarks;P.ok=true;
+    which==='lat'?angLat():angFro();draw(which);suggest();
+    st('Análisis listo. Revise las sugerencias en la sección ROSA.');
+    if(which==='lat')$('#btnScr').disabled=false;
+  }catch(e){st('No fue posible analizar la imagen; complete la evaluación en forma manual.')}
+}
+$('#inLat').onchange=e=>handle('lat',e.target.files[0]);
+$('#inFro').onchange=e=>handle('fro',e.target.files[0]);
+
+const deg=r=>r*180/Math.PI;
+function angleAt(a,b,c){const v1=[a.x-b.x,a.y-b.y],v2=[c.x-b.x,c.y-b.y];const d=(v1[0]*v2[0]+v1[1]*v2[1])/(Math.hypot(...v1)*Math.hypot(...v2)||1);return deg(Math.acos(clamp(d,-1,1)))}
+function pts(P,idx){const W=P.img.width,H=P.img.height;return idx.map(i=>{const l=P.lm[i];return {x:l.x*W,y:l.y*H,v:l.visibility??1}})}
+const vis=(...p)=>p.every(q=>q.v>.45);
+function angLat(){
+  const P=photo.lat,L=[7,2,11,13,15,23,25,27],R=[8,5,12,14,16,24,26,28];
+  const sv=ix=>ix.reduce((s,i)=>s+(P.lm[i].visibility??0),0);
+  const side=sv(L)>=sv(R)?L:R;P.side=side===L?'izquierdo':'derecho';
+  const [ear,eye,sh,el,wr,hip,kn,an]=pts(P,side), nose=pts(P,[0])[0];
+  const dir=Math.sign(nose.x-ear.x)||1;P.dir=dir;
+  const incl=(a,b)=>deg(Math.atan2((b.x-a.x)*dir,-(b.y-a.y)));
+  const A={};P.p={ear,eye,sh,el,wr,hip,kn,an};
+  if(vis(hip,sh))A.tronco=incl(hip,sh);
+  if(vis(sh,ear))A.cuello=incl(sh,ear)-(A.tronco??0);
+  if(vis(sh,hip,kn))A.cadera=angleAt(sh,hip,kn);
+  if(vis(hip,kn))A.muslo=deg(Math.atan2(hip.y-kn.y,Math.abs(kn.x-hip.x)));
+  if(vis(hip,kn,an))A.rodilla=angleAt(hip,kn,an);
+  if(vis(sh,el,wr))A.codo=angleAt(sh,el,wr);
+  if(vis(hip,sh,el))A.hombro=angleAt(hip,sh,el);
+  P.ang=A;scrAng();showAng('lat');
+}
+function scrAng(){
+  const P=photo.lat;if(P.scr.length<2||!P.p)return;
+  const e=P.p.eye.v>.3?P.p.eye:P.p.ear, t=P.scr[0], b=P.scr[1], c={x:(t.x+b.x)/2,y:(t.y+b.y)/2};
+  P.ang.pantSup=deg(Math.atan2(e.y-t.y,Math.abs(t.x-e.x)));
+  P.ang.pantCen=deg(Math.atan2(c.y-e.y,Math.abs(c.x-e.x)));
+}
+function angFro(){
+  const P=photo.fro,[ls,rs,le,re,lh,rh,ly,ry]=pts(P,[11,12,13,14,23,24,2,5]),A={};
+  if(vis(ls,rs))A.hombros=deg(Math.atan2(Math.abs(ls.y-rs.y),Math.abs(ls.x-rs.x)));
+  if(vis(ly,ry))A.cabeza=deg(Math.atan2(Math.abs(ly.y-ry.y),Math.abs(ly.x-ry.x)));
+  if(vis(ls,le,lh))A.abdI=angleAt(lh,ls,le);
+  if(vis(rs,re,rh))A.abdD=angleAt(rh,rs,re);
+  P.ang=A;showAng('fro');
+}
+const LAB={tronco:'Inclinación tronco',cuello:'Flexión cuello/tronco',cadera:'Ángulo tronco-muslo',muslo:'Inclinación muslo',rodilla:'Ángulo rodilla',codo:'Ángulo codo',hombro:'Flexión hombro',pantSup:'Borde sup. pantalla vs ojos',pantCen:'Centro pantalla bajo ojos',hombros:'Desnivel hombros',cabeza:'Inclinación cabeza',abdI:'Abducción hombro izq.',abdD:'Abducción hombro der.'};
+function showAng(w){const A=photo[w].ang;$(w==='lat'?'#anLat':'#anFro').innerHTML=Object.keys(A).map(k=>`<div><span>${LAB[k]}</span><b>${A[k].toFixed(0)}°</b></div>`).join('')+(w==='lat'&&photo.lat.side?`<div><span>Lado analizado</span><b>${photo.lat.side}</b></div>`:'')}
+
+function draw(w){
+  const P=photo[w],cv=$(w==='lat'?'#cvLat':'#cvFro');if(!P.img)return;
+  cv.width=P.img.width;cv.height=P.img.height;const g=cv.getContext('2d');g.drawImage(P.img,0,0);
+  const lw=Math.max(2,cv.width/320),fs=Math.max(14,cv.width/42);
+  if(P.lm){
+    const W=cv.width,H=cv.height,p=i=>({x:P.lm[i].x*W,y:P.lm[i].y*H,v:P.lm[i].visibility??1});
+    const C=[[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[7,11],[8,12]];
+    g.lineWidth=lw*1.6;g.strokeStyle='#ffffffcc';C.forEach(([a,b])=>{const A=p(a),B=p(b);if(A.v>.45&&B.v>.45){g.beginPath();g.moveTo(A.x,A.y);g.lineTo(B.x,B.y);g.stroke()}});
+    g.lineWidth=lw;g.strokeStyle='#1d2bd8';C.forEach(([a,b])=>{const A=p(a),B=p(b);if(A.v>.45&&B.v>.45){g.beginPath();g.moveTo(A.x,A.y);g.lineTo(B.x,B.y);g.stroke()}});
+    [0,7,8,11,12,13,14,15,16,23,24,25,26,27,28].forEach(i=>{const A=p(i);if(A.v>.45){g.fillStyle='#fff';g.beginPath();g.arc(A.x,A.y,lw*2.2,0,7);g.fill();g.fillStyle='#1d2bd8';g.beginPath();g.arc(A.x,A.y,lw*1.4,0,7);g.fill()}});
+    const tag=(x,y,t)=>{g.font=`600 ${fs}px Inter,sans-serif`;const m=g.measureText(t).width;const X=clamp(x+lw*4,0,W-m-12),Y=clamp(y-fs*.7,0,H-fs*1.4);g.fillStyle='#14110fd9';g.fillRect(X,Y,m+12,fs*1.4);g.fillStyle='#fff';g.fillText(t,X+6,Y+fs*1.05)};
+    const A=P.ang;
+    if(w==='lat'&&P.p){const q=P.p;
+      if(A.cuello!=null)tag(q.ear.x,q.ear.y,`Cuello ${A.cuello.toFixed(0)}°`);
+      if(A.tronco!=null)tag((q.sh.x+q.hip.x)/2,(q.sh.y+q.hip.y)/2,`Tronco ${A.tronco.toFixed(0)}°`);
+      if(A.cadera!=null)tag(q.hip.x,q.hip.y,`Cadera ${A.cadera.toFixed(0)}°`);
+      if(A.rodilla!=null)tag(q.kn.x,q.kn.y,`Rodilla ${A.rodilla.toFixed(0)}°`);
+      if(A.codo!=null)tag(q.el.x,q.el.y,`Codo ${A.codo.toFixed(0)}°`);
+    }
+    if(w==='fro'){const ls=p(11),rs=p(12);if(A.hombros!=null)tag((ls.x+rs.x)/2,Math.min(ls.y,rs.y)-fs,`Hombros ${A.hombros.toFixed(0)}°`)}
+  }
+  if(w==='lat'&&P.scr.length){g.fillStyle='#e8251a';P.scr.forEach(s=>{g.beginPath();g.arc(s.x,s.y,lw*3,0,7);g.fill()});
+    if(P.scr.length===2&&P.p){const e=P.p.eye.v>.3?P.p.eye:P.p.ear;g.strokeStyle='#e8251a';g.lineWidth=lw;g.setLineDash([lw*4,lw*3]);P.scr.forEach(s=>{g.beginPath();g.moveTo(e.x,e.y);g.lineTo(s.x,s.y);g.stroke()});g.beginPath();g.moveTo(e.x,e.y);g.lineTo(e.x+(P.scr[0].x-e.x),e.y);g.stroke();g.setLineDash([])}}
+}
+$('#btnScr').onclick=()=>{photo.lat.scr=[];marking=1;draw('lat');$('#tipLat').textContent='Toque el borde SUPERIOR del monitor.'};
+$('#cvLat').addEventListener('click',ev=>{
+  if(!marking)return;const cv=ev.currentTarget,rc=cv.getBoundingClientRect();
+  const s=Math.min(rc.width/cv.width,rc.height/cv.height),ox=(rc.width-cv.width*s)/2,oy=(rc.height-cv.height*s)/2;
+  const x=(ev.clientX-rc.left-ox)/s,y=(ev.clientY-rc.top-oy)/s;if(x<0||y<0||x>cv.width||y>cv.height)return;
+  photo.lat.scr.push({x,y});
+  if(marking===1){marking=2;$('#tipLat').textContent='Toque el borde INFERIOR del monitor.'}
+  else{marking=0;scrAng();showAng('lat');suggest();$('#tipLat').textContent='Pantalla marcada. Puede volver a marcarla si es necesario.'}
+  draw('lat');
+});
+
+
+/* ---------- Video en vivo (solo fuera del visor de artefactos, en https o archivo local) ---------- */
+let live=null;
+const canLive=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)&&!window.claude&&window.isSecureContext!==false;
+if(canLive)document.querySelectorAll('.live').forEach(b=>b.hidden=false);
+async function stopLive(keep){if(!live)return;live.run=false;live.stream.getTracks().forEach(t=>t.stop());const w=live.w;live=null;
+  document.querySelectorAll('.live').forEach(b=>{b.textContent='Video en vivo';b.disabled=false});
+  if(keep&&photo[w].ok){suggest();if(w==='lat')$('#btnScr').disabled=false;st('Cuadro capturado. Revise las sugerencias en la sección ROSA.')}}
+document.querySelectorAll('.live').forEach(b=>b.onclick=async()=>{
+  const w=b.dataset.w;
+  if(live&&live.w===w){stopLive(true);return}
+  if(live)await stopLive(false);
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:720}},audio:false});
+    const v=document.createElement('video');v.playsInline=true;v.muted=true;v.srcObject=stream;await v.play();
+    await initPose();
+    live={w,stream,v,run:true};b.textContent='Capturar cuadro';
+    const P=photo[w],c=document.createElement('canvas');P.img=c;if(w==='lat')P.scr=[];
+    $(w==='lat'?'#emLat':'#emFro').style.display='none';st('Análisis en tiempo real. Presione “Capturar cuadro” cuando la postura sea representativa.');
+    let t0=0;
+    while(live&&live.run&&live.w===w){
+      c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
+      const res=await new Promise(ok=>{pending=ok;pose.send({image:c})});
+      if(res.poseLandmarks){P.lm=res.poseLandmarks;P.ok=true;w==='lat'?angLat():angFro()}else{P.lm=null;P.ok=false}
+      draw(w);
+      await new Promise(r=>requestAnimationFrame(r));
+      const n=performance.now();if(n-t0>1200){t0=n;if(P.ok)suggest()}
+    }
+  }catch(e){st('No fue posible acceder a la cámara. Verifique los permisos del navegador o use “Tomar o subir foto”.');stopLive(false)}
+});
+
+/* ---------- Sugerencias ---------- */
+function suggest(){
+  const S={},A=photo.lat.ang,Fr=photo.fro.ang,f=v=>v.toFixed(0)+'°';
+  if(A.muslo!=null)S.seatH=A.muslo>10?[1,`muslo ${f(A.muslo)} sobre la horizontal`]:A.muslo<-15?[2,`muslo ${f(-A.muslo)} bajo la horizontal`]:[0,`muslo ${f(A.muslo)}, cercano a horizontal`];
+  if(A.tronco!=null&&A.tronco>10)S.back=[3,`tronco inclinado ${f(A.tronco)} hacia adelante`];
+  else if(A.cadera!=null)S.back=(A.cadera<95||A.cadera>110)?[2,`ángulo tronco-muslo ${f(A.cadera)}`]:[0,`ángulo tronco-muslo ${f(A.cadera)}`];
+  if(A.pantSup!=null)S.mon=A.pantSup>5?[2,`borde superior ${f(A.pantSup)} sobre los ojos`]:A.pantCen>30?[1,`centro ${f(A.pantCen)} bajo los ojos`]:[0,`borde superior ${f(-A.pantSup)} bajo los ojos`];
+  else if(A.cuello!=null)S.mon=A.cuello>20?[1,`flexión de cuello ${f(A.cuello)}`]:A.cuello<-5?[2,`extensión de cuello ${f(-A.cuello)}`]:[0,`cuello ${f(A.cuello)}`];
+  if(A.hombro!=null)S.mou=A.hombro>30?[1,`flexión de hombro ${f(A.hombro)}`]:[0,`flexión de hombro ${f(A.hombro)}`];
+  const add={};
+  if(A.codo!=null&&A.codo<80)add.kb=[1,`codo ${f(A.codo)}: superficie alta`];
+  const ab=Math.max(Fr.abdI??0,Fr.abdD??0);if(ab>25)add.arm=[1,`abducción de hombro ${f(ab)}`];
+  if(Fr.hombros!=null&&Fr.hombros>5&&!S.arm)S.arm=[1,`desnivel de hombros ${f(Fr.hombros)}`];
+  ITEMS.forEach(it=>{const box=$('#sug_'+it.id);let h='';
+    if(S[it.id]){const[o,t]=S[it.id];h+=`<span>Cámara: ${esc(t)} → ${esc(it.o[o][1])}</span><button type="button" class="sec" data-it="${it.id}" data-o="${o}">Aplicar</button>`}
+    if(add[it.id]){const[i,t]=add[it.id];h+=`<span>Cámara: ${esc(t)} → ${esc(it.a[i])}</span><button type="button" class="sec" data-it="${it.id}" data-a="${i}">Marcar</button>`}
+    box.innerHTML=h;});
+}
+$('#rosaBox').addEventListener('click',e=>{const b=e.target.closest('button[data-it]');if(!b)return;
+  if(b.dataset.o!=null)F.querySelector(`input[name="r_${b.dataset.it}"][value="${b.dataset.o}"]`).checked=true;
+  else F.elements[`a_${b.dataset.it}_${b.dataset.a}`].checked=true;
+  b.textContent='Aplicado';b.disabled=true;render();save()});
+
+/* ---------- Persistencia ---------- */
+const KD='sinergics-epdt-borrador-v1',KL='sinergics-epdt-listado-v1';
+const ls={get:(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const snap=()=>{const o={};for(const el of F.elements){if(!el.name)continue;if(el.type==='radio'){if(el.checked)o[el.name]=el.value}else if(el.type==='checkbox')o[el.name]=el.checked;else if(el.type!=='file')o[el.name]=el.value}return o};
+const restore=o=>{for(const el of F.elements){if(!el.name||!(el.name in o))continue;if(el.type==='radio')el.checked=el.value===o[el.name];else if(el.type==='checkbox')el.checked=!!o[el.name];else if(el.type!=='file')el.value=o[el.name]}};
+const save=()=>ls.set(KD,{f:snap(),ed:!!$('#concl').dataset.edited});
+F.addEventListener('change',()=>{render();save()});F.addEventListener('input',e=>{if(e.target.type==='text'||e.target.type==='number'||e.target.tagName==='TEXTAREA'){if(e.target.name!=='concl')render();save()}});
+F.addEventListener('submit',e=>e.preventDefault());
+
+function list(){const L=ls.get(KL,[]);$('#lstT tbody').innerHTML=L.length?L.map((e,i)=>`<tr><td>${esc(e.f.fecha)}</td><td>${esc(e.f.empresa)}</td><td>${esc(e.f.puesto)}</td><td>${esc(e.f.trabajador)}</td><td>${esc(e.fin)}</td><td>${esc(e.lv)}</td><td><span style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="sec" data-ld="${i}">Abrir</button><button type="button" class="sec" data-del="${i}">Eliminar</button></span></td></tr>`).join(''):'<tr><td colspan="7" class="mut">Aún no hay evaluaciones guardadas.</td></tr>'}
+$('#lstT').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const L=ls.get(KL,[]);
+  if(b.dataset.ld!=null){restore(L[+b.dataset.ld].f);$('#concl').dataset.edited='1';render();save();msg('Evaluación cargada (las fotos no se guardan).');scrollTo({top:0,behavior:'smooth'})}
+  if(b.dataset.del!=null){L.splice(+b.dataset.del,1);ls.set(KL,L);list()}});
+const msg=t=>$('#msg').textContent=t;
+$('#btnSave').onclick=()=>{const {r,rc}=render();const L=ls.get(KL,[]);const f=snap();
+  const i=L.findIndex(e=>e.f.fecha===f.fecha&&e.f.puesto===f.puesto&&e.f.trabajador===f.trabajador);
+  const rec={f,fin:r.fin,lv:r.lv[2],chair:r.chair,B:r.B,C:r.C,ang:photo.lat.ang,recs:rc};
+  i>=0?L[i]=rec:L.push(rec);ls.set(KL,L);list();msg('Evaluación guardada en el listado.')};
+$('#btnNew').onclick=()=>{stopLive(false);F.reset();$('#fecha').value=today();delete $('#concl').dataset.edited;
+  ['lat','fro'].forEach(w=>{Object.assign(photo[w],{ok:false,img:null,lm:null,ang:{}});const cv=$(w==='lat'?'#cvLat':'#cvFro');cv.getContext('2d').clearRect(0,0,cv.width,cv.height);$(w==='lat'?'#emLat':'#emFro').style.display='';$(w==='lat'?'#anLat':'#anFro').innerHTML=''});
+  photo.lat.scr=[];$('#btnScr').disabled=true;$('#inLat').value='';$('#inFro').value='';ITEMS.forEach(it=>$('#sug_'+it.id).innerHTML='');render(true);save();msg('');scrollTo({top:0,behavior:'smooth'})};
+
+/* ---------- Descargas ---------- */
+let dl=null;try{window.claude?.use?.('downloads')?.then(d=>{dl=d}).catch(()=>{})}catch(e){}
+async function give(name,data){
+  if(dl){try{await dl.save({filename:name,data});msg('Archivo descargado: '+name)}catch(e){msg(e?.code==='declined'?'Descarga cancelada.':'No fue posible descargar el archivo en esta vista.')}return}
+  if(window.claude){msg('Las descargas no están disponibles en esta vista.');return}
+  const u=URL.createObjectURL(data instanceof Blob?data:new Blob([data])),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();msg('Archivo descargado: '+name);
+}
+const slug=s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9 _-]/g,'').trim().replace(/\s+/g,'_').slice(0,40);
+$('#btnCsv').onclick=()=>{const L=ls.get(KL,[]);if(!L.length){msg('No hay evaluaciones guardadas.');return}
+  const H=['Fecha','Empresa','Centro','Area','Puesto','Trabajador','RUT','Evaluador','Horas PVD','Silla','Pantalla/telefono','Mouse/teclado','ROSA final','Nivel','N recomendaciones','Recomendaciones prioridad alta','Lux medido','Lux referencia'];
+  const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  const rows=L.map(e=>[e.f.fecha,e.f.empresa,e.f.centro,e.f.area,e.f.puesto,e.f.trabajador,e.f.rut,e.f.evaluador,e.f.horas,e.chair,e.B,e.C,e.fin,e.lv,e.recs.length,e.recs.filter(x=>x[0]==='A').map(x=>x[2]).join(' | '),e.f.luxMed,e.f.luxRef].map(q).join(';'));
+  give('Consolidado_evaluaciones_puestos_'+today()+'.csv','﻿'+[H.map(q).join(';'),...rows].join('\r\n'))};
+
+$('#btnPdf').onclick=()=>{
+  if(!window.jspdf){msg('No se pudo cargar el generador de PDF.');return}
+  const {r,rc}=render(), d=snap(), doc=new jspdf.jsPDF({unit:'mm',format:'a4'}), W=210, M=16; let y=18;
+  const ink=[20,17,15], acc=[29,43,216];
+  doc.setFont('helvetica','bold');doc.setFontSize(15);doc.setTextColor(...ink);doc.text('Informe de evaluación de puesto de trabajo administrativo (PVD)',M,y);y+=6;
+  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.setTextColor(93,90,102);doc.text('Sinergics Limitada · Método ROSA y verificación de condiciones del puesto',M,y);y+=6;
+  doc.autoTable({startY:y,theme:'grid',styles:{fontSize:9,cellPadding:1.8},headStyles:{fillColor:acc},columnStyles:{0:{fontStyle:'bold',cellWidth:42},2:{fontStyle:'bold',cellWidth:38}},
+    body:[['Empresa',d.empresa,'Centro de trabajo',d.centro],['Área',d.area,'Puesto',d.puesto],['Trabajador(a)',d.trabajador,'RUT',d.rut],['Evaluador',d.evaluador,'Fecha',d.fecha],['Horas diarias PVD',d.horas,'Registro fotográfico',d.consent]]});
+  y=doc.lastAutoTable.finalY+6;
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.setTextColor(...ink);doc.text('1. Resultado ROSA',M,y);y+=2;
+  doc.autoTable({startY:y,theme:'grid',styles:{fontSize:9,cellPadding:1.8},headStyles:{fillColor:acc},head:[['Silla','Pantalla y teléfono','Mouse y teclado','Pantalla y periféricos','Puntaje final','Nivel de actuación']],body:[[r.chair,r.B,r.C,r.D,r.fin,r.lv[2]]]});
+  y=doc.lastAutoTable.finalY+2;
+  doc.autoTable({startY:y,theme:'striped',styles:{fontSize:8,cellPadding:1.4},headStyles:{fillColor:[93,90,102]},head:[['Criterio','Condición observada','Factores adicionales','Puntaje']],
+    body:ITEMS.map(it=>{const ri=+F.elements['r_'+it.id].value;return [it.t,it.o[ri][1],it.a.filter((_,i)=>F.elements[`a_${it.id}_${i}`].checked).join('; ')||'—',rosa().s[it.id]]})});
+  y=doc.lastAutoTable.finalY+6;
+  const shots=['lat','fro'].filter(w=>photo[w].img);
+  if(shots.length){
+    if(y>200){doc.addPage();y=18}
+    doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('2. Registro fotográfico y mediciones angulares (referenciales)',M,y);y+=4;
+    const bw=(W-2*M-6)/2;let hmax=0;
+    shots.forEach((w,i)=>{const cv=$(w==='lat'?'#cvLat':'#cvFro');const h=Math.min(bw*cv.height/cv.width,95);const ww=h*cv.width/cv.height;
+      doc.addImage(cv.toDataURL('image/jpeg',.82),'JPEG',M+i*(bw+6),y,ww,h);hmax=Math.max(hmax,h)});
+    y+=hmax+3;
+    const angRows=[...Object.entries(photo.lat.ang).map(([k,v])=>['Lateral',LAB[k],v.toFixed(0)+'°']),...Object.entries(photo.fro.ang).map(([k,v])=>['Frontal',LAB[k],v.toFixed(0)+'°'])];
+    if(angRows.length){doc.autoTable({startY:y,theme:'grid',styles:{fontSize:8,cellPadding:1.3},headStyles:{fillColor:[93,90,102]},head:[['Vista','Medición','Valor']],body:angRows,tableWidth:110});y=doc.lastAutoTable.finalY+6}
+  }
+  if(y>230){doc.addPage();y=18}
+  const n=shots.length?3:2;
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(`${n}. Condiciones del puesto y gestión preventiva`,M,y);y+=2;
+  doc.autoTable({startY:y,theme:'grid',styles:{fontSize:8,cellPadding:1.4},headStyles:{fillColor:acc},head:[['Condición','Resultado']],
+    body:[['Iluminancia en plano de trabajo',d.luxMed?`${d.luxMed} lux (referencia ${d.luxRef} lux)`:'No medida'],['Temperatura del recinto',d.temp?d.temp+' °C':'No medida'],...ENV.map(e=>[e[1],{si:'Cumple',no:'No cumple',na:'No aplica'}[d['e_'+e[0]]]])]});
+  y=doc.lastAutoTable.finalY+6;
+  if(y>240){doc.addPage();y=18}
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(`${n+1}. Conclusión`,M,y);y+=5;
+  doc.setFont('helvetica','normal');doc.setFontSize(9.5);const cl=doc.splitTextToSize($('#concl').value,W-2*M);
+  cl.forEach(l=>{if(y>282){doc.addPage();y=18}doc.text(l,M,y);y+=4.6});y+=4;
+  if(y>250){doc.addPage();y=18}
+  doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text(`${n+2}. Recomendaciones priorizadas`,M,y);y+=2;
+  doc.autoTable({startY:y,theme:'grid',styles:{fontSize:8.5,cellPadding:1.6},headStyles:{fillColor:acc},columnStyles:{0:{cellWidth:18,fontStyle:'bold'}},head:[['Prioridad','Hallazgo','Recomendación']],body:rc.length?rc.map(x=>[PR[x[0]],x[1],x[2]]):[['—','Sin desviaciones registradas','Mantener condiciones y reevaluar ante cambios del puesto']],
+    didParseCell:h=>{if(h.section==='body'&&h.column.index===0){h.cell.styles.textColor=h.cell.raw==='Alta'?[179,38,30]:h.cell.raw==='Media'?[163,90,0]:[31,122,61]}}});
+  y=doc.lastAutoTable.finalY+6;
+  if(d.obs){if(y>250){doc.addPage();y=18}doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Observaciones del evaluador',M,y);y+=5;doc.setFont('helvetica','normal');doc.setFontSize(9.5);doc.splitTextToSize(d.obs,W-2*M).forEach(l=>{if(y>282){doc.addPage();y=18}doc.text(l,M,y);y+=4.6});y+=4}
+  if(y>255){doc.addPage();y=18}
+  doc.setFontSize(7.5);doc.setTextColor(93,90,102);
+  doc.splitTextToSize('Referencias: método ROSA (Sonne, Villalta y Andrews, 2012); Ley 16.744 y DS 44/2024; DS 594; Norma Técnica TMERT-EESS (MINSAL); guías ISP aplicables. Las mediciones angulares se obtienen por estimación de pose 2D sobre fotografía y constituyen un apoyo al juicio técnico del evaluador.',W-2*M).forEach(l=>{doc.text(l,M,y);y+=3.4});
+  y+=14;doc.setDrawColor(...ink);doc.line(M,y,M+70,y);doc.line(W-M-70,y,W-M,y);doc.setFontSize(8.5);doc.setTextColor(...ink);doc.text('Evaluador',M,y+4);doc.text('Trabajador(a)',W-M-70,y+4);
+  const pc=doc.getNumberOfPages();for(let i=1;i<=pc;i++){doc.setPage(i);doc.setFontSize(7.5);doc.setTextColor(93,90,102);doc.text(`Página ${i} de ${pc}`,W-M,292,{align:'right'})}
+  give(`Evaluacion_puesto_${slug(d.puesto)||'PVD'}_${slug(d.trabajador)}_${d.fecha||today()}.pdf`.replace(/__+/g,'_'),doc.output('blob'));
+};
+
+/* ---------- Inicio ---------- */
+const dr=ls.get(KD,null);
+if(dr&&dr.f){restore(dr.f);if(dr.ed)$('#concl').dataset.edited='1'}
+if(!$('#fecha').value)$('#fecha').value=today();
+render();list();
+}
+</script>
+</body>
+</html>
